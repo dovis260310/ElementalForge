@@ -106,3 +106,72 @@ it("can finish five waves including the boss through legal input", () => {
   expect(p.level).toBeGreaterThan(1);
   expect(p.bag[9]).toBeGreaterThan(0);
 });
+
+it("chooses the reticle target over a closer enemy behind and emits one defeat", () => {
+  const { game, p, w } = setup();
+  game.command(p.id, ["start"]);
+  const [front, back] = w.enemies;
+  Object.assign(front!, { x: 0, z: -7, hp: 12 });
+  Object.assign(back!, { x: 0, z: 3 });
+  game.command(p.id, ["input", 0, 0, true, 0, -0.1, false]);
+  game.tick();
+  expect(back!.hp).toBe(back!.max);
+  expect(game.flashes).toMatchObject([
+    {
+      kind: "cast",
+      caster: p.id,
+      victim: front!.id,
+      element: 0,
+      secondary: 5,
+      damage: 12,
+    },
+    { kind: "defeat", victim: front!.id },
+  ]);
+  game.tick();
+  expect(game.flashes.filter((f) => f.kind === "defeat")).toHaveLength(1);
+  expect(p.xp).toBe(25);
+});
+
+it("rejects invalid angles, respects vertical aim and allows explicit assistance", () => {
+  const { game, p, w } = setup();
+  game.command(p.id, ["start"]);
+  Object.assign(w.enemies[0]!, { x: 0, z: -6 });
+  for (const aim of [
+    [NaN, 0, false],
+    [0, Infinity, true],
+    [0, 0, "false"],
+    [4, 0, false],
+    [0, -2, true],
+    [0, 0],
+  ]) {
+    game.command(p.id, ["input", 1, 0, true, ...aim]);
+    game.tick();
+  }
+  expect(p.x).toBe(0);
+  game.command(p.id, ["input", 0, 0, true, 0, 1.2, false]);
+  game.tick();
+  expect(p.mana).toBe(100);
+  game.command(p.id, ["input", 0, 0, true, 0, 1.2, true]);
+  game.tick();
+  expect(p.mana).toBe(100 - spell(starter).mana);
+});
+
+it("burning enemies grant loot and show a defeat exactly once", () => {
+  const { game, p, w } = setup();
+  game.command(p.id, ["start"]);
+  Object.assign(w.enemies[0]!, { x: 0, z: -5, hp: spell(starter).damage + 1 });
+  game.command(p.id, ["input", 0, 0, true, 0, -0.1, false]);
+  for (let i = 0; i < 8; i++) game.tick();
+  expect(game.flashes.map((f) => f.kind)).toEqual(["cast", "defeat"]);
+  expect(w.kills).toBe(1);
+  expect(p.xp).toBe(25);
+});
+
+it("keeps the viewpoint outside a pine trunk", () => {
+  const { game, p } = setup();
+  Object.assign(p, { x: -5, z: -5.5 });
+  game.command(p.id, ["input", 0, -1, false, 0, 0, false]);
+  for (let i = 0; i < 7; i++) game.tick();
+  expect(p.z).toBeGreaterThan(-6);
+  expect(p.z).toBeLessThan(-5.5);
+});

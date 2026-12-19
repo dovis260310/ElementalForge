@@ -1,6 +1,6 @@
 # Elemental Forge · Rừng Cổ Ngữ
 
-Game RPG 3D low-poly chạy trên web. Thử phối nguyên tố, rèn phép rồi chiến đấu qua năm đợt quái trong một đấu trường. Có chế độ chơi một mình và phòng bạn bè 2–4 người.
+Game RPG 3D low-poly góc nhìn thứ nhất chạy trên web. Thử phối nguyên tố, rèn phép rồi chiến đấu qua năm đợt quái trong một đấu trường. Có chế độ chơi một mình và phòng bạn bè 2–4 người.
 
 ## Chạy game
 
@@ -18,7 +18,10 @@ Muốn chơi đơn không cần server, mở trực tiếp `apps/client/dist/Ele
 
 ## Điều khiển
 
-- WASD / phím mũi tên hoặc cần điều khiển cảm ứng để di chuyển. Giữ Space hoặc nút phép để tự đánh mục tiêu gần nhất trong tầm.
+- Nhấn **Enter** hoặc **Bắt đầu đợt**. Dùng **WASD** để di chuyển theo hướng nhìn. **Q/E** hoặc mũi tên trái/phải để xoay, mũi tên lên/xuống để tiến/lùi.
+- Nhấp vào cảnh để giữ chuột trong game, di chuột để nhìn quanh, giữ **chuột trái** để bắn khi tâm ngắm chuyển vàng. Nhấn **Esc** để nhả chuột. Nếu trình duyệt không hỗ trợ khóa chuột, giữ và kéo để xoay.
+- Giữ **Space** để tự đánh. Khi tâm ngắm không bắt được mục tiêu, phép sẽ chọn quái gần nhất trong tầm. Radar chỉ vị trí quái theo hướng nhìn. Suối nông có thể băng qua.
+- Trên màn hình cảm ứng, kéo cần trái để di chuyển, vuốt trên cảnh để xoay và giữ nút tên phép để tự đánh.
 - F hoặc **Rèn phép** để xem túi đồ, chọn hai nguyên tố, nguyên liệu, hình thái và thuộc tính. Rèn giữa các đợt, mỗi phép mới tốn một nguyên liệu. Có thể đổi phép đã học khi đang đánh. Mở sách tạm dừng trận solo. Co-op vẫn tiếp tục.
 - Giết quái để chia XP và nguyên liệu cho cả đội. Sau mỗi 100 XP tăng cấp. Tránh vùng đỏ trước khi boss đánh. Đồng đội gục sẽ hồi sinh khi qua đợt. Cả đội gục thì thua.
 - Chủ phòng chuyển sang người tiếp theo khi rời. Khi mất kết nối đột ngột, máy chủ giữ chỗ tối đa 10 giây. Vào lại bằng mã sau khi hết hạn sẽ tạo nhân vật mới.

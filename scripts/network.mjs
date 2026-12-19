@@ -23,11 +23,15 @@ try {
   );
   assert.equal(server.exitCode, null);
   const client = new Client("ws://127.0.0.1:" + port);
-  const snapshots = new Map();
+  const snapshots = new Map(),
+    defeats = new Map();
   function watch(r) {
     rooms.push(r);
     r.onMessage("world", (w) => snapshots.set(r, w));
-    r.onMessage("fx", () => {});
+    r.onMessage("fx", (events) => {
+      const kill = events.find((event) => event.kind === "defeat");
+      if (kill) defeats.set(r, kill.victim);
+    });
     return r;
   }
   const host = watch(await client.create("forge", { name: "A" }));
@@ -49,8 +53,14 @@ try {
   watch(await join());
   host.send("action", ["start"]);
   await until(() => rooms.every((r) => snapshots.get(r)?.phase === "hunt"));
+  for (let i = 0; i < 32 && !defeats.has(host); i++) {
+    host.send("action", ["input", 0, 0, true, 0, -0.095, false]);
+    await wait(100);
+  }
+  await until(() => rooms.every((r) => defeats.has(r)));
+  assert.equal(new Set(rooms.map((r) => defeats.get(r))).size, 1);
   console.log(
-    "PASS: four seats, full room rejection, movement, host gate, crafting, leave/rejoin and shared wave",
+    "PASS: four seats, full room rejection, movement, host gate, crafting, leave/rejoin and synced first-person kill",
   );
 } finally {
   await Promise.allSettled(rooms.map((r) => r.leave()));

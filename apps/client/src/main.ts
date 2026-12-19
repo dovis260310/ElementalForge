@@ -1,4 +1,5 @@
 import "./style.css";
+import { bindView, look, rotate, walking, unlock } from "./look";
 import { Client, type Room } from "@colyseus/sdk";
 import {
   Game,
@@ -71,7 +72,19 @@ function send(...args: unknown[]) {
   if (solo) solo.command(id, args);
   else room?.send("action", args);
 }
+let hunting = false,
+  mouse = false,
+  clicked = false;
+bindView(
+  canvas,
+  () => !!world && !book.open && !el("hud").hidden,
+  (down) => {
+    mouse = down;
+    if (down) clicked = true;
+  },
+);
 function clear() {
+  mouse = clicked = false;
   keys.clear();
   tap = false;
   press = false;
@@ -79,6 +92,7 @@ function clear() {
   el("stick").querySelector("i")!.style.transform = "none";
 }
 function home(message = "") {
+  unlock();
   const old = room;
   room = undefined;
   solo = world = undefined;
@@ -124,6 +138,7 @@ async function play(mode: string) {
       });
       r.onDrop(() => {
         if (room === r) {
+          unlock();
           clear();
           write("notice", "Đang kết nối lại…");
           world = undefined;
@@ -131,6 +146,8 @@ async function play(mode: string) {
       });
       write("code", "Mã " + r.roomId);
     }
+    look.yaw = 0;
+    look.pitch = -0.095;
     lastKills = 0;
     el("loot").hidden = true;
     el("code").hidden = !room;
@@ -232,6 +249,7 @@ function openBook() {
     book.close();
     return;
   }
+  unlock();
   clear();
   selects.forEach((s, i) => (s.selectedIndex = p.book[p.slot]![i]!));
   materials.forEach(
@@ -274,6 +292,11 @@ el("forge").onclick = openBook;
 el("close").onclick = () => book.close();
 window.addEventListener("keydown", (e) => {
   if (!world) return;
+  if (e.code === "Enter" && !book.open && !el("start").hidden && !e.repeat) {
+    e.preventDefault();
+    button("start").click();
+    return;
+  }
   if (e.code === "KeyF" && !e.repeat) {
     openBook();
     return;
@@ -320,10 +343,20 @@ let counter = 0,
   tap = false;
 setInterval(() => {
   if (!world || (solo && book.open)) return;
-  const x = key("KeyD", "ArrowRight") - key("KeyA", "ArrowLeft") || dx,
+  rotate(0.106 * (key("KeyE", "ArrowRight") - key("KeyQ", "ArrowLeft")), 0);
+  const x = Number(keys.has("KeyD")) - Number(keys.has("KeyA")) || dx,
     z = key("KeyS", "ArrowDown") - key("KeyW", "ArrowUp") || dz;
   if (solo || ++counter % 2 === 0) {
-    send("input", x, z, tap || press || keys.has("Space"));
+    const assist = tap || press || keys.has("Space");
+    send(
+      "input",
+      ...walking(x, z),
+      assist || mouse || clicked,
+      look.yaw,
+      look.pitch,
+      assist,
+    );
+    clicked = false;
     tap = false;
   }
   if (solo) {
@@ -335,8 +368,19 @@ setInterval(() => {
   const { players, wave, enemies, phase, kills } = world,
     host = players[0] === p,
     end = phase === "lost" || phase === "won";
+  if (hunting && phase !== "hunt") unlock();
+  hunting = phase === "hunt";
   if (kills > lastKills) {
-    write("loot", "+25 XP · +1 " + materials[(kills + 2) % materials.length]);
+    write(
+      "loot",
+      "+" +
+        25 * (kills - lastKills) +
+        " XP · " +
+        Array.from(
+          { length: kills - lastKills },
+          (_, i) => materials[(lastKills + i + 3) % materials.length],
+        ).join(" + "),
+    );
     el("loot").hidden = false;
     clearTimeout(lootTimer);
     lootTimer = window.setTimeout(() => (el("loot").hidden = true), 1450);

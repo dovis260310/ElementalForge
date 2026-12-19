@@ -1,4 +1,4 @@
-export const PROTOCOL_VERSION = 2,
+export const PROTOCOL_VERSION = 3,
   ROOM_NAME = "forge",
   MAX_PLAYERS = 4,
   RADIUS = 13,
@@ -87,7 +87,75 @@ export type Enemy = Actor & {
   warning: number;
   aim: Point;
 };
-export type Flash = { from: Point; to: Point; color: number; area: number };
+export type Flash = {
+  from: Point;
+  to: Point;
+  color: number;
+  area: number;
+  kind: "cast" | "strike" | "defeat";
+  caster?: string;
+  victim?: string;
+  element?: number;
+  secondary?: number;
+  form?: number;
+  monster?: number;
+  damage?: number;
+};
+export type Aim = { yaw: number; pitch: number; assist: boolean };
+export function floorHeight(x: number, z: number) {
+  const row = Math.round(z);
+  const center = 2 + Math.round(1.65 * Math.sin(row * 0.34));
+  return Math.abs(Math.round(x) - center) <= 1 ? -0.33 : 0;
+}
+export function targetHeight(kind: number) {
+  return [0.73, 1.25, 0.95, 1.83][kind] ?? 1;
+}
+export const EYE = 1.54;
+export const pines = [
+  [-5, -6.5, 6.7],
+  [6, -8, 5.8],
+  [-8, 3, 5.1],
+  [8, 4, 6.4],
+  [5, 9, 4.2],
+  [-4, 10, 4.1],
+] as const;
+function avoidTrunks(p: Point) {
+  for (const [x, z, h] of pines) {
+    const dx = p.x - x,
+      dz = p.z - z,
+      r = h * 0.046 + 0.24;
+    if (dx * dx + dz * dz >= r * r) continue;
+    const a = Math.atan2(dz, dx);
+    p.x = x + Math.cos(a) * r;
+    p.z = z + Math.sin(a) * r;
+  }
+}
+export function focus(p: Point, enemies: Enemy[], aim: Aim, range: number) {
+  const cos = Math.cos(aim.pitch);
+  let best: Enemy | undefined,
+    score = -1;
+  for (const e of enemies) {
+    const d = distance(e, p);
+    if (e.hp <= 0 || d > range) continue;
+    const dy =
+      floorHeight(e.x, e.z) +
+      targetHeight(e.kind) -
+      floorHeight(p.x, p.z) -
+      EYE;
+    const dot =
+      (cos *
+        ((e.x - p.x) * Math.sin(aim.yaw) - (e.z - p.z) * Math.cos(aim.yaw)) +
+        Math.sin(aim.pitch) * dy) /
+      Math.max(0.001, Math.hypot(d, dy));
+    const cone =
+      0.105 + Math.atan2(e.kind === 3 ? 1.45 : 0.68, Math.max(0.1, d));
+    if (dot > Math.cos(cone) && dot > score) {
+      best = e;
+      score = dot;
+    }
+  }
+  return best;
+}
 export type World = {
   players: Hero[];
   enemies: Enemy[];
@@ -129,9 +197,10 @@ export function hero(id: string, name: unknown): Hero {
 }
 export class Game {
   world: World = { players: [], enemies: [], wave: 0, phase: "camp", kills: 0 };
-  inputs = new Map<string, Point & { cast: boolean; ttl: number }>();
+  inputs = new Map<string, Point & { cast: boolean; ttl: number; aim?: Aim }>();
   flashes: Flash[] = [];
   private serial = 0;
+  private lastHit = new Map<string, number>();
   add(id: string, name: unknown) {
     const w = this.world;
     if (w.players.length >= MAX_PLAYERS || w.players.some((p) => p.id === id))
@@ -149,7 +218,7 @@ export class Game {
     const w = this.world,
       p = w.players.find((p) => p.id === id);
     if (!p || !Array.isArray(data)) return;
-    const [cmd, a, b, c] = data;
+    const [cmd, a, b, c, yaw, pitch, assist] = data;
     if (
       cmd === "input" &&
       Number.isFinite(a) &&
@@ -158,7 +227,23 @@ export class Game {
       Math.abs(b) <= 1 &&
       typeof c === "boolean"
     ) {
-      this.inputs.set(id, { x: a, z: b, cast: c, ttl: 8 });
+      if (
+        data.length !== 4 &&
+        (data.length !== 7 ||
+          !Number.isFinite(yaw) ||
+          Math.abs(yaw) > Math.PI ||
+          !Number.isFinite(pitch) ||
+          Math.abs(pitch) > 1.5 ||
+          typeof assist !== "boolean")
+      )
+        return;
+      this.inputs.set(id, {
+        x: a,
+        z: b,
+        cast: c,
+        ttl: 8,
+        aim: data.length === 4 ? undefined : { yaw, pitch, assist },
+      });
       return;
     }
     if (
@@ -166,8 +251,11 @@ export class Game {
       w.players[0] === p &&
       (w.phase === "won" || w.phase === "lost")
     ) {
-      for (const h of w.players) Object.assign(h, hero(h.id, h.name));
+      w.players.forEach((h, i) =>
+        Object.assign(h, hero(h.id, h.name), { x: i * 1.4 }),
+      );
       this.inputs.clear();
+      this.lastHit.clear();
       w.wave = w.kills = 0;
       w.enemies = [];
       w.phase = "camp";
@@ -195,7 +283,7 @@ export class Game {
     w.wave++;
     const count = w.wave === 5 ? 3 : w.wave + 2 + w.players.length;
     for (let i = 0; i < count; i++) {
-      const angle = (2 * Math.PI * i) / count + w.wave;
+      const angle = (2 * Math.PI * i) / count + Math.PI + (w.wave - 1) * 0.37;
       const kind = w.wave === 5 && i === 0 ? 3 : i % Math.min(w.wave, 3);
       const max = Math.round(
         (kind === 3 ? 550 : [33, 24, 62][kind]! + w.wave * 7) *
@@ -216,7 +304,7 @@ export class Game {
       });
     }
   }
-  private cast(p: Hero) {
+  private cast(p: Hero, aim?: Aim) {
     const r = p.book[p.slot]!,
       s = spell(r),
       f = r[3];
@@ -224,7 +312,10 @@ export class Game {
     const near = this.world.enemies
       .filter((e) => e.hp > 0 && distance(e, p) <= s.range)
       .sort((a, b) => distance(a, p) - distance(b, p));
-    const first = near[0];
+    const locked = aim && focus(p, near, aim, s.range);
+    const first =
+      locked ?? (!aim || aim.assist || f === 2 ? near[0] : undefined);
+    if (locked) near.unshift(...near.splice(near.indexOf(locked), 1));
     if (!first) return;
     const targets =
       f === 0
@@ -239,16 +330,35 @@ export class Game {
     p.mana -= s.mana;
     p.cd = s.cooldown;
     const color = colors[r[0]]!;
+    const fx = {
+      kind: "cast" as const,
+      caster: p.id,
+      element: r[0],
+      secondary: r[1],
+      form: f,
+    };
     if (f === 1 || f === 2)
       this.flashes.push({
+        ...fx,
         from: point(p),
         to: point(f === 2 ? p : first),
         color,
         area: f === 2 ? s.range : 3.6,
       });
     for (const e of targets) {
-      this.flashes.push({ from: point(p), to: point(e), color, area: 0 });
-      e.hp -= s.damage + 3 * (p.level - 1);
+      const damage = s.damage + 3 * (p.level - 1);
+      this.flashes.push({
+        ...fx,
+        from: point(p),
+        to: point(e),
+        color,
+        area: 0,
+        monster: e.kind,
+        victim: e.id,
+        damage: Math.min(damage, e.hp),
+      });
+      e.hp -= damage;
+      this.lastHit.set(e.id, color);
       for (const [i, el] of r.slice(0, 2).entries()) {
         const strength = i ? 1 : 2;
         if (el === 0) e.burn = 10 * strength;
@@ -276,7 +386,8 @@ export class Game {
       p.mana = Math.min(100, p.mana + 0.72);
       if (input && input.ttl-- > 0) {
         move(p, input.x, input.z, 0.245);
-        if (input.cast) this.cast(p);
+        avoidTrunks(p);
+        if (input.cast) this.cast(p, input.aim);
       }
     }
     if (w.phase !== "hunt") return;
@@ -284,6 +395,16 @@ export class Game {
       if (e.burn > 0 && --e.burn % 5 === 0) e.hp -= 2;
       if (e.hp <= 0) {
         w.kills++;
+        this.flashes.push({
+          kind: "defeat",
+          from: point(e),
+          to: point(e),
+          victim: e.id,
+          monster: e.kind,
+          area: 0,
+          color: this.lastHit.get(e.id) ?? 0xffd673,
+        });
+        this.lastHit.delete(e.id);
         for (const p of w.players) {
           const item = (w.kills + 2) % materials.length;
           p.bag[item]!++;
@@ -306,6 +427,7 @@ export class Game {
           for (const p of w.players)
             if (distance(p, e.aim) < 3.5) this.hurt(p, 32);
           this.flashes.push({
+            kind: "strike",
             from: point(e),
             to: e.aim,
             color: 0xff401c,
@@ -317,7 +439,7 @@ export class Game {
       }
       if (e.cd > 0) e.cd--;
       const d = distance(e, target),
-        range = [1.15, 1, 1.5, 5][e.kind]!;
+        range = [1.58, 1.55, 1.86, 5][e.kind]!;
       if (d > range)
         move(
           e,
@@ -333,6 +455,7 @@ export class Game {
           this.hurt(target, [8, 5, 15][e.kind]!);
           e.cd = [25, 17, 35][e.kind]!;
           this.flashes.push({
+            kind: "strike",
             from: point(e),
             to: point(target),
             color: 0xff6347,

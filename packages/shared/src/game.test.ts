@@ -1,5 +1,5 @@
 import { it, expect } from "vitest";
-import { Game, spell, valid, RADIUS, starter } from "./index.js";
+import { Game, spell, valid, RADIUS, WINDUP, starter } from "./index.js";
 function setup() {
   const game = new Game(),
     p = game.add("one", "A")!;
@@ -115,6 +115,8 @@ it("chooses the reticle target over a closer enemy behind and emits one defeat",
   Object.assign(back!, { x: 0, z: 3 });
   game.command(p.id, ["input", 0, 0, true, 0, -0.1, false]);
   game.tick();
+  expect(p.channel).toBe(WINDUP);
+  for (let i = 0; i < WINDUP; i++) game.tick();
   expect(back!.hp).toBe(back!.max);
   expect(game.flashes).toMatchObject([
     {
@@ -151,6 +153,13 @@ it("rejects invalid angles, respects vertical aim and allows explicit assistance
   game.command(p.id, ["input", 0, 0, true, 0, 1.2, false]);
   game.tick();
   expect(p.mana).toBe(100);
+  for (let i = 0; i < WINDUP; i++) game.tick();
+  expect(p.mana).toBe(100 - spell(starter).mana);
+  expect(game.flashes[0]?.height).toBeGreaterThan(8);
+  expect(game.flashes[0]?.victim).toBeUndefined();
+  expect(w.enemies[0]!.hp).toBe(w.enemies[0]!.max);
+  game.command(p.id, ["input", 0, 0, false]);
+  for (let i = 0; i < 18; i++) game.tick();
   game.command(p.id, ["input", 0, 0, true, 0, 1.2, true]);
   game.tick();
   expect(p.mana).toBe(100 - spell(starter).mana);
@@ -161,17 +170,61 @@ it("burning enemies grant loot and show a defeat exactly once", () => {
   game.command(p.id, ["start"]);
   Object.assign(w.enemies[0]!, { x: 0, z: -5, hp: spell(starter).damage + 1 });
   game.command(p.id, ["input", 0, 0, true, 0, -0.1, false]);
-  for (let i = 0; i < 8; i++) game.tick();
+  for (let i = 0; i < WINDUP + 8; i++) game.tick();
   expect(game.flashes.map((f) => f.kind)).toEqual(["cast", "defeat"]);
   expect(w.kills).toBe(1);
   expect(p.xp).toBe(25);
 });
 
-it("keeps the viewpoint outside a pine trunk", () => {
+it("keeps the viewpoint outside a palm trunk", () => {
   const { game, p } = setup();
-  Object.assign(p, { x: -5, z: -5.5 });
+  Object.assign(p, { x: -9, z: -5.5 });
   game.command(p.id, ["input", 0, -1, false, 0, 0, false]);
   for (let i = 0; i < 7; i++) game.tick();
-  expect(p.z).toBeGreaterThan(-6);
+  expect(p.z).toBeGreaterThan(-6.1);
   expect(p.z).toBeLessThan(-5.5);
+});
+
+it("casts once from a click, tracking the aim until release, even at camp", () => {
+  const { game, p } = setup();
+  game.command(p.id, ["input", 0, 0, true, 0, 0, false]);
+  game.tick();
+  expect(game.flashes).toHaveLength(0);
+  game.command(p.id, ["input", 0, 0, false, Math.PI / 2, -Math.PI / 4, false]);
+  for (let i = 0; i < 20; i++) game.tick();
+  expect(game.flashes).toHaveLength(1);
+  const event = game.flashes[0]!;
+  expect(event.height).toBeCloseTo(0.06);
+  expect(event.to.z).toBeCloseTo(0);
+  expect(event.to.x).toBeCloseTo(1.48);
+  expect(event.victim).toBeUndefined();
+  expect(p.xp).toBe(0);
+});
+
+it("free aim strikes the first body on the ray and misses a nearby off-axis target", () => {
+  const { game, p, w } = setup();
+  game.command(p.id, ["start"]);
+  const [far, close, side] = w.enemies;
+  Object.assign(far!, { x: 0, z: -8 });
+  Object.assign(close!, { x: 0, z: -5 });
+  Object.assign(side!, { x: 1.4, z: -4 });
+  game.command(p.id, ["input", 0, 0, true, 0, -0.12, false]);
+  for (let i = 0; i <= WINDUP; i++) game.tick();
+  expect(close!.hp).toBeLessThan(close!.max);
+  expect(far!.hp).toBe(far!.max);
+  expect(side!.hp).toBe(side!.max);
+});
+
+it("resolves a ground blast at the cursor but never chains from empty air", () => {
+  for (const form of [1, 3]) {
+    const { game, p, w } = setup();
+    game.command(p.id, ["craft", [0, 1, 0, form, 0]]);
+    game.command(p.id, ["start"]);
+    const e = w.enemies[0]!;
+    Object.assign(e, { x: 2, z: -4 });
+    game.command(p.id, ["input", 0, 0, true, 0, -0.38, false]);
+    for (let i = 0; i <= WINDUP; i++) game.tick();
+    expect(e.hp < e.max).toBe(form === 1);
+    expect(game.flashes[0]!.victim).toBeUndefined();
+  }
 });

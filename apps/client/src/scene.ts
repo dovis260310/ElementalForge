@@ -1,5 +1,6 @@
 import * as T from "three";
 import {
+  WINDUP,
   colors,
   EYE,
   focus,
@@ -11,10 +12,10 @@ import {
   type Flash,
 } from "@elemental-forge/shared";
 import { forest } from "./forest";
-import { staffRig, makeMagic } from "./magic";
+import { staffRig, makeMagic, allySeal } from "./magic";
 import { beast, wizard } from "./models";
 import { part, paint, disc, cube, ring } from "./shapes";
-import { look } from "./look";
+import { look, sight } from "./look";
 
 export function createScene(canvas: HTMLCanvasElement) {
   const renderer = new T.WebGLRenderer({
@@ -29,7 +30,7 @@ export function createScene(canvas: HTMLCanvasElement) {
   camera.rotation.order = "YXZ";
   const landscape = forest(scene, renderer);
   const portrait = wizard();
-  portrait.scale.setScalar(1.32);
+  portrait.scale.setScalar(1.26);
   scene.add(portrait);
   // Render the held items on a cleared depth buffer. They never clip into scenery.
   const overlay = new T.Scene(),
@@ -45,7 +46,14 @@ export function createScene(canvas: HTMLCanvasElement) {
   });
   const units = new Map<
     string,
-    { model: T.Group; bar: T.Mesh; alert: T.Mesh; hit: number }
+    {
+      model: T.Group;
+      bar: T.Mesh;
+      alert: T.Mesh;
+      hit: number;
+      seal?: T.Mesh;
+      defeat?: number;
+    }
   >();
   const pending: Flash[] = [];
   const numbers: { p: T.Vector3; label: HTMLElement; t: number }[] = [];
@@ -89,13 +97,19 @@ export function createScene(canvas: HTMLCanvasElement) {
     last = time;
     // Preserve visible windup and impact frames when rendering falls behind.
     effectTime += delta;
+    const desired =
+      (innerWidth < innerHeight ? 80 : 69) * (me && sight.zoom ? 0.65 : 1);
+    if (Math.abs(camera.fov - desired) > 0.02) {
+      camera.fov += (desired - camera.fov) * (1 - Math.exp(-delta / 68));
+      camera.updateProjectionMatrix();
+    }
     portrait.visible = !me;
     if (!me) {
-      camera.position.set(0, 1.78, 2.8);
+      camera.position.set(0, 1.57, 2.8);
       camera.rotation.set(-0.016, 0, 0);
       const x = Math.min(4, camera.aspect * 1.39);
       portrait.position.set(x, floorHeight(x, -1.2), -1.2);
-      portrait.rotation.y = -0.47 + Math.sin(time * 0.0009) * 0.16;
+      portrait.rotation.y = 3.08 + Math.sin(time * 0.0009) * 0.16;
       previousHp = 0;
     } else {
       const height = floorHeight(me.x, me.z) + EYE;
@@ -114,7 +128,15 @@ export function createScene(canvas: HTMLCanvasElement) {
         hurt.animate([{ opacity: 0.9 }, { opacity: 0 }], { duration: 320 });
       previousHp = me.hp;
       const recipe = me.book[me.slot]!;
-      rig.update(effectTime, recipe[0], recipe[1], sway, me.hp > 0);
+      rig.update(
+        effectTime,
+        recipe[0],
+        recipe[1],
+        sway,
+        me.hp > 0,
+        me.channel ? 1 - (me.channel - 1) / WINDUP : 0,
+        sight.zoom,
+      );
       if (w) {
         const target = focus(me, w.enemies, look, spell(recipe).range);
         reticle.classList.toggle("locked", !!target);
@@ -146,9 +168,14 @@ export function createScene(canvas: HTMLCanvasElement) {
     for (const f of pending.splice(0)) {
       if (!me) continue;
       magic.flash(f, me.id, effectTime);
+      if (f.kind === "defeat" && f.victim) {
+        const fallen = units.get(f.victim);
+        if (fallen) fallen.defeat = effectTime;
+      }
       if (f.damage && f.victim) {
         const unit = units.get(f.victim);
-        if (unit) unit.hit = effectTime;
+        if (unit)
+          unit.hit = effectTime + (f.element === 4 || f.form === 3 ? 95 : 214);
         if (numbers.length < 22) {
           const label = document.createElement("strong");
           label.className = "damage";
@@ -161,7 +188,7 @@ export function createScene(canvas: HTMLCanvasElement) {
               f.to.z,
             ),
             label,
-            t: effectTime + (f.element === 4 || f.form === 3 ? 0 : 115),
+            t: effectTime + (f.element === 4 || f.form === 3 ? 100 : 265),
           });
         }
       }
@@ -207,10 +234,15 @@ export function createScene(canvas: HTMLCanvasElement) {
         edge.rotation.x = -Math.PI / 2;
         scene.add(alert);
         a = { model, bar, alert, hit: -1000 };
+        if (!enemy) {
+          a.seal = allySeal();
+          model.add(a.seal);
+        }
         units.set(u.id, a);
       }
       const { model, bar, alert } = a;
-      const hit = Math.max(0, 1 - (effectTime - a.hit) / 216);
+      const hit =
+        effectTime < a.hit ? 0 : Math.max(0, 1 - (effectTime - a.hit) / 216);
       const beat = time * 0.009 + u.id.charCodeAt(1);
       const dist = Math.hypot(u.x - model.position.x, u.z - model.position.z);
       if (!enemy && dist > 0.045)
@@ -226,6 +258,11 @@ export function createScene(canvas: HTMLCanvasElement) {
         (enemy && u.kind === 1 ? 0.46 + Math.sin(beat) * 0.16 : 0);
       model.visible = bar.visible =
         u.hp > 0 && (enemy || !me || Math.hypot(me.x - u.x, me.z - u.z) > 0.65);
+      if (!enemy && a.seal) {
+        a.seal.visible = u.channel > 0;
+        a.seal.rotation.z = effectTime * 0.004;
+        model.rotation.x = -0.036 * u.channel;
+      }
       if (enemy && me) {
         model.rotation.y = Math.atan2(me.x - u.x, me.z - u.z);
         model.rotation.x = -hit * 0.29;
@@ -252,6 +289,13 @@ export function createScene(canvas: HTMLCanvasElement) {
     }
     for (const [id, a] of units)
       if (!seen.has(id)) {
+        if (me && a.defeat !== undefined && effectTime - a.defeat < 340) {
+          a.bar.visible = a.alert.visible = false;
+          const k = Math.max(0, (effectTime - a.defeat - 190) / 150);
+          a.model.scale.multiplyScalar(1 - k * 0.72);
+          a.model.rotation.x = -k * 0.9;
+          continue;
+        }
         scene.remove(a.model, a.bar, a.alert);
         units.delete(id);
       }

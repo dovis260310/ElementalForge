@@ -1,4 +1,4 @@
-# Elemental Forge · Rừng Cổ Ngữ
+# Elemental Forge · Thung Lũng Nhật Quang
 
 Game RPG 3D low-poly góc nhìn thứ nhất chạy trên web. Thử phối nguyên tố, rèn phép rồi chiến đấu qua năm đợt quái trong một đấu trường. Có chế độ chơi một mình và phòng bạn bè 2–4 người.
 
@@ -19,8 +19,9 @@ Muốn chơi đơn không cần server, mở trực tiếp `apps/client/dist/Ele
 ## Điều khiển
 
 - Nhấn **Enter** hoặc **Bắt đầu đợt**. Dùng **WASD** để di chuyển theo hướng nhìn. **Q/E** hoặc mũi tên trái/phải để xoay, mũi tên lên/xuống để tiến/lùi.
-- Nhấp vào cảnh để giữ chuột trong game, di chuột để nhìn quanh, giữ **chuột trái** để bắn khi tâm ngắm chuyển vàng. Nhấn **Esc** để nhả chuột. Nếu trình duyệt không hỗ trợ khóa chuột, giữ và kéo để xoay.
-- Giữ **Space** để tự đánh. Khi tâm ngắm không bắt được mục tiêu, phép sẽ chọn quái gần nhất trong tầm. Radar chỉ vị trí quái theo hướng nhìn. Suối nông có thể băng qua.
+- **Chuột trái** niệm 0,25 giây rồi phóng theo hướng ngắm hiện tại. Giữ để bắn liên tiếp. Tâm vàng báo có quái trong tầm. Bạn có thể bắn cả khi tâm trắng, kể cả ở trại. Bắn trượt vẫn tốn mana. Khi bắt đầu đợt mới, mana đầy lại.
+- **Giữ chuột phải** để nhìn gần và giảm độ nhạy khi xoay. Bấm trái trong lúc giữ phải để bắn. Nhấn **Esc** để nhả chuột. Nếu trình duyệt chặn khóa chuột, giữ và kéo trên cảnh để xoay.
+- Bộc phá có thể nổ trên mặt đất. Liên kích cần trúng quái đầu tiên. Làn sóng luôn tỏa quanh người niệm. Giữ **Space** nếu muốn tự động chọn mục tiêu. Radar hiển thị quái theo hướng nhìn.
 - Trên màn hình cảm ứng, kéo cần trái để di chuyển, vuốt trên cảnh để xoay và giữ nút tên phép để tự đánh.
 - F hoặc **Rèn phép** để xem túi đồ, chọn hai nguyên tố, nguyên liệu, hình thái và thuộc tính. Rèn giữa các đợt, mỗi phép mới tốn một nguyên liệu. Có thể đổi phép đã học khi đang đánh. Mở sách tạm dừng trận solo. Co-op vẫn tiếp tục.
 - Giết quái để chia XP và nguyên liệu cho cả đội. Sau mỗi 100 XP tăng cấp. Tránh vùng đỏ trước khi boss đánh. Đồng đội gục sẽ hồi sinh khi qua đợt. Cả đội gục thì thua.

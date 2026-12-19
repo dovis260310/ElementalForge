@@ -1,5 +1,5 @@
 import "./style.css";
-import { bindView, look, rotate, walking, unlock } from "./look";
+import { bindView, look, sight, rotate, walking, unlock } from "./look";
 import { Client, type Room } from "@colyseus/sdk";
 import {
   Game,
@@ -147,7 +147,7 @@ async function play(mode: string) {
       write("code", "Mã " + r.roomId);
     }
     look.yaw = 0;
-    look.pitch = -0.095;
+    look.pitch = -0.071;
     lastKills = 0;
     el("loot").hidden = true;
     el("code").hidden = !room;
@@ -347,7 +347,7 @@ setInterval(() => {
   const x = Number(keys.has("KeyD")) - Number(keys.has("KeyA")) || dx,
     z = key("KeyS", "ArrowDown") - key("KeyW", "ArrowUp") || dz;
   if (solo || ++counter % 2 === 0) {
-    const assist = tap || press || keys.has("Space");
+    const assist = !mouse && !clicked && (tap || press || keys.has("Space"));
     send(
       "input",
       ...walking(x, z),
@@ -441,17 +441,19 @@ setInterval(() => {
         : "Chờ chủ phòng chơi lại"
       : !p.hp
         ? "Hồi sinh sau đợt này"
-        : phase === "camp"
-          ? host
-            ? wave
-              ? "Đã nhận nguyên liệu · Rèn phép trước đợt mới"
-              : "Thử rèn phép trước khi xuất trận"
-            : "Chờ chủ phòng bắt đầu"
-          : boss?.warning
-            ? "Tránh vòng đỏ!"
-            : p.mana < s.mana
-              ? "Đang hồi mana…"
-              : "",
+        : phase === "camp" && (sight.zoom || p.channel || mouse || p.cd)
+          ? ""
+          : phase === "camp"
+            ? host
+              ? wave
+                ? "Đã nhận nguyên liệu · Rèn phép trước đợt mới"
+                : "Nhấn Enter vào trận · Có thể thử phép tại đây"
+              : "Chờ chủ phòng bắt đầu"
+            : boss?.warning
+              ? "Tránh vòng đỏ!"
+              : p.mana < s.mana
+                ? "Đang hồi mana…"
+                : "",
   );
   if (book.open) preview();
 }, STEP);

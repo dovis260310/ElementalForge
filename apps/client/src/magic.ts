@@ -60,6 +60,13 @@ const sealMaterial = new T.MeshBasicMaterial({
   blending: T.AdditiveBlending,
 });
 const sealPlane = new T.PlaneGeometry();
+export function allySeal() {
+  const m = new T.Mesh(sealPlane, sealMaterial);
+  m.rotation.x = -Math.PI / 2;
+  m.position.y = 0.09;
+  m.scale.setScalar(2.68);
+  return m;
+}
 const texture = auraTexture();
 function glow(parent: T.Object3D, size: number, color: number) {
   const m = new T.Sprite(
@@ -75,6 +82,116 @@ function glow(parent: T.Object3D, size: number, color: number) {
   m.scale.setScalar(size);
   return m;
 }
+// Two independently rotating transparent layers with a clear center for aiming.
+function inscription(inner: boolean) {
+  const canvas = document.createElement("canvas");
+  canvas.width = canvas.height = 512;
+  const pen = canvas.getContext("2d")!;
+  pen.translate(256, 256);
+  pen.lineCap = "round";
+  pen.lineJoin = "round";
+  pen.strokeStyle = "#fff";
+  pen.shadowColor = "white";
+  pen.shadowBlur = 5;
+  const tau = 2 * Math.PI;
+  const circle = (r: number, width: number, n = 1) => {
+    pen.lineWidth = width;
+    for (let i = 0; i < n; i++) {
+      pen.beginPath();
+      pen.arc(0, 0, r, (i * tau) / n, ((i + (n === 1 ? 1 : 0.83)) * tau) / n);
+      pen.stroke();
+    }
+  };
+  const line = (...p: number[]) => {
+    pen.beginPath();
+    pen.moveTo(p[0]!, p[1]!);
+    for (let i = 2; i < p.length; i += 2) pen.lineTo(p[i]!, p[i + 1]!);
+    pen.stroke();
+  };
+  if (!inner) {
+    circle(243, 2, 8);
+    circle(231, 4);
+    circle(198, 2);
+    circle(191, 2, 24);
+    for (let i = 0; i < 40; i++) {
+      pen.rotate(tau / 40);
+      pen.lineWidth = 3;
+      if (i % 5 === 0) {
+        line(0, 181, -10, 214, 0, 250, 10, 214, 0, 181);
+        line(0, 203, 0, 227);
+      } else {
+        line(-7, 222, -7, 205, 6, 214, -7, 218);
+        if (i % 3) line(6, 206, -5, 213, 6, 222);
+        else line(4, 203, 4, 225);
+      }
+    }
+  } else {
+    circle(241, 4, 6);
+    circle(164, 2);
+    circle(104, 4, 12);
+    circle(87, 2);
+    for (let i = 0; i < 6; i++) {
+      pen.rotate(tau / 6);
+      pen.lineWidth = 3;
+      line(-139, 83, 0, 228, 139, 83);
+      line(-50, 154, 0, 114, 50, 154);
+      pen.beginPath();
+      pen.arc(0, 184, 12, 0, tau);
+      pen.stroke();
+      line(-6, 125, 0, 101, 6, 125);
+    }
+  }
+  return new T.CanvasTexture(canvas);
+}
+const letters = inscription(false),
+  star = inscription(true);
+function spellDisk(map: T.Texture) {
+  const disk = new T.Mesh(
+    sealPlane,
+    new T.MeshBasicMaterial({
+      map,
+      transparent: true,
+      depthWrite: false,
+      side: T.DoubleSide,
+    }),
+  );
+  return disk;
+}
+function castingCircle(camera: T.PerspectiveCamera) {
+  const layers = [spellDisk(letters), spellDisk(star), spellDisk(letters)];
+  camera.add(...layers);
+  let power = 0;
+  return (
+    t: number,
+    progress: number,
+    zoom: boolean,
+    age: number,
+    c: number,
+    other: number,
+    alive: boolean,
+  ) => {
+    const release = Math.max(0, 1 - age / 370);
+    const goal = progress ? 0.56 + 0.44 * progress : zoom ? 0.51 : 0;
+    power += (goal - power) * 0.45;
+    const amount = alive ? Math.max(power, release) : 0;
+    const radius =
+      Math.min(camera.aspect, 1) *
+      (0.48 + 0.2 * amount + 0.17 * (1 - release) * release * 4);
+    layers.forEach((m, i) => {
+      m.visible = amount > 0.025;
+      if (!m.visible) return;
+      m.position.set(0, 0, -1 + i * 0.008);
+      m.rotation.z =
+        (i === 1 ? -1 : 1) * (t * 0.00086 + progress * 0.42 + release * 0.44);
+      m.material.opacity = amount * (i === 2 ? 0.96 : 0.93);
+      m.material.color
+        .setHex(i === 1 ? other : c)
+        .lerp(new T.Color(0xfff8b9), i === 2 ? 0.97 : i === 1 ? 0.52 : 0.12);
+      m.scale.setScalar(radius * [1, 0.767, 0.979][i]!);
+    });
+  };
+}
+
 export function staffRig(camera: T.PerspectiveCamera) {
   const rig = new T.Group(),
     wand = new T.Group(),
@@ -197,6 +314,7 @@ export function staffRig(camera: T.PerspectiveCamera) {
     0.25,
     0.114,
   ).rotation.z = -0.46;
+  const chant = castingCircle(camera);
   let fired = -1000;
   return {
     origin: () => jewel.getWorldPosition(new V()),
@@ -209,25 +327,33 @@ export function staffRig(camera: T.PerspectiveCamera) {
       other: number,
       moving: number,
       visible: boolean,
+      channel: number,
+      zoom: boolean,
     ) => {
       rig.visible = visible;
       const c = colors[element]!,
         c2 = colors[other]!;
       const snap = Math.exp(-Math.max(0, t - fired) / 95);
+      chant(t, channel, zoom, t - fired, c, c2, visible);
+      const lift = channel * 0.94 + (zoom ? 0.2 : 0);
       const thin = Math.min(1, camera.aspect / 1.18),
         side = Math.min(1, camera.aspect / 1.64);
       const sway =
         0.006 * Math.sin(t * 0.002) + moving * 0.012 * Math.sin(t * 0.013);
       rig.scale.setScalar(thin);
       wand.position.set(
-        (0.55 * side) / thin + sway,
-        -0.167 + sway - 0.045 * snap,
+        ((0.55 - 0.108 * lift) * side) / thin + sway,
+        -0.167 + 0.075 * lift + sway - 0.045 * snap,
         -0.71 / thin + 0.04 * snap,
       );
-      wand.rotation.set(-0.21 - 0.6 * snap, 0.05, 0.21 + 0.05 * snap);
+      wand.rotation.set(
+        -0.21 - 0.6 * snap,
+        0.05,
+        0.21 + 0.05 * snap + 0.29 * lift,
+      );
       orb.position.set(
-        (-0.49 * side) / thin + sway,
-        -0.201 - sway + 0.055 * snap,
+        ((-0.49 + 0.125 * lift) * side) / thin + sway,
+        -0.201 + 0.125 * lift - sway + 0.055 * snap,
         -0.66 / thin,
       );
       jewel.material = paint(c);
@@ -238,7 +364,9 @@ export function staffRig(camera: T.PerspectiveCamera) {
       halo.material = paint(-c2);
       arc.rotation.y = 0.23 * Math.sin(t * 0.002);
       fire.material.color.setHex(c);
-      fire.scale.setScalar(0.39 + 0.035 * Math.cos(t * 0.005) + snap * 0.22);
+      fire.scale.setScalar(
+        0.35 + 0.18 * lift + 0.035 * Math.cos(t * 0.005) + snap * 0.22,
+      );
       orbCore.position.y = 0.016 * Math.cos(t * 0.004);
       orbCore.rotation.y = t * 0.0025;
       sigil.material = paint(-c);
@@ -374,27 +502,27 @@ export function makeMagic(scene: T.Scene, rig: ReturnType<typeof staffRig>) {
     const mine = f.caster === me;
     const c = f.color,
       c2 = colors[f.secondary ?? -1] ?? 0xffe576;
-    const h = targetHeight(f.monster ?? 0);
+    const h = f.height ?? targetHeight(f.monster ?? 0);
     const to = pos(f.to, h),
-      base = pos(f.to, 0.097);
+      base = pos(f.to, f.height !== undefined && h > 1.8 ? h : 0.097);
     if (f.kind === "defeat") {
       const size = f.monster === 3 ? 2.3 : 1;
       const seal = new T.Mesh(sealPlane, sealMaterial);
       seal.position.copy(base);
       seal.rotation.x = -Math.PI / 2;
-      pulse(seal, now + 105, 810, (u, o) => {
+      pulse(seal, now + 240, 810, (u, o) => {
         o.scale.setScalar(3.4 * size * Math.min(1, u * 5, (1 - u) * 3));
         o.rotation.z = u * 1.67;
       });
-      bloom(to, 0xffd375, 3 * size, now + 115, 570);
-      wave(base, 0xffe08a, 1.68 * size, now + 135);
+      bloom(to, 0xffd375, 3 * size, now + 252, 570);
+      wave(base, 0xffe08a, 1.68 * size, now + 263);
       for (let i = 0; i < 34 * size; i++) {
         const a = i * 2.4,
           v = 0.3 + Math.random() * 1.42;
         sparkle(
           to,
           [c, 0xffdb66, 0xfffadd, 0xa5fffa][i % 4]!,
-          now + 120,
+          now + 255,
           new V(
             v * Math.sin(a),
             Math.random() * 3 + 0.6,
@@ -410,7 +538,7 @@ export function makeMagic(scene: T.Scene, rig: ReturnType<typeof staffRig>) {
           .clone()
           .add(new V(Math.sin(i * 1.25) * 0.64, 0, Math.cos(i * 1.25) * 0.64));
         const soul = new T.Mesh(gem, paint(-0xffe36c));
-        pulse(soul, now + 170 + i * 37, 745, (u) => {
+        pulse(soul, now + 275 + i * 37, 745, (u) => {
           soul.position.copy(pos).lerp(to, u);
           soul.position.y += u * size * 2.4;
           soul.rotation.y = u * 10;
@@ -419,57 +547,85 @@ export function makeMagic(scene: T.Scene, rig: ReturnType<typeof staffRig>) {
       }
       return;
     }
+    if (f.kind === "strike") {
+      if (f.area) wave(base, c, f.area, now);
+      else bloom(pos(f.to, 1.1), c, 0.93, now, 220);
+      return;
+    }
+    if (mine) rig.kick(now);
     if (f.area) {
+      const circle = new T.Mesh(sealPlane, sealMaterial);
+      circle.position.copy(base);
+      circle.rotation.x = -Math.PI / 2;
+      pulse(circle, now + 90, 660, (u, o) => {
+        o.scale.setScalar(f.area * 2 * Math.min(1, u * 3.5, (1 - u) * 3.8));
+        o.rotation.z = u * 1.4;
+      });
       wave(base, c, f.area, now + 70);
       wave(base, c2, f.area * 0.89, now + 115);
-      return;
-    }
-    if (f.kind === "strike") {
-      bloom(pos(f.to, 1.1), c, 0.93, now, 220);
-      return;
+      if (f.form === 2) return;
     }
     const from = mine ? rig.origin() : pos(f.from, 1.35);
-    if (mine) rig.kick(now);
-    const instant = f.element === 4 || f.form === 3;
-    const travel = instant ? 0 : 165;
-    if (instant) arc(from, to, c, now);
-    else {
-      const ball = new T.Mesh(rock, paint(-c));
-      pulse(ball, now, travel, (u) => {
-        ball.position.lerpVectors(from, to, u);
-        ball.scale.setScalar(0.062 + 0.105 * u);
-        ball.rotation.y = u * 11;
-      });
-      const streak = new T.Mesh(gem, paint(-0xfff6bf));
-      streak.position.copy(from);
-      streak.lookAt(to);
-      const length = Math.min(from.distanceTo(to) * 0.21, 1.32);
-      pulse(streak, now, travel + 65, (u) => {
-        const front = Math.min(1, u * 1.4),
-          tail = Math.max(0, (u - 0.285) * 1.4);
-        streak.position.lerpVectors(from, to, (front + tail) / 2);
-        streak.scale.set(0.023, 0.023, length * Math.sin(u * Math.PI));
-      });
-      for (let i = 0; i < 15; i++) {
-        const u = i / 15,
-          pt = from.clone().lerp(to, u);
-        const shift = new V(
-          Math.cos(i) * 0.16,
-          f.element === 0 ? 0.49 : Math.sin(i) * 0.21,
-          Math.sin(i) * 0.11,
-        );
-        sparkle(
-          pt,
-          i % 3 ? c : c2,
-          now + u * travel,
-          shift,
-          0.042 + 0.045 * u,
-          200 + u * 135,
-        );
-        if (i % 3 === 0) bloom(pt, c, 0.4 + u * 0.5, now + u * travel, 175);
+    const bolt = f.element === 4 || f.form === 3;
+    const travel = bolt ? 130 : 305;
+    // A central core and two comet tails converge on the exact same aim point.
+    if (!f.victim || (f.form !== 1 && f.form !== 2)) {
+      const basis = to.clone().sub(from).normalize();
+      const side = new V().crossVectors(basis, new V(0, 1, 0)).normalize();
+      const rise = new V().crossVectors(side, basis);
+      const amplitude = Math.min(from.distanceTo(to) * 0.136, 1.12);
+      const curve = (u: number, k: number) => {
+        const a = u * 6.4 + k * Math.PI;
+        const r = Math.sin(u * Math.PI) * amplitude;
+        return from
+          .clone()
+          .lerp(to, u)
+          .addScaledVector(side, Math.cos(a) * r * 0.73)
+          .addScaledVector(rise, (0.64 + Math.sin(a) * 0.7) * r);
+      };
+      if (bolt) {
+        arc(from, to, c, now + 60);
+        arc(curve(0.29, 1), to, c2, now + 105);
+      }
+      for (let k = 0; k < 2; k++) {
+        const tint = k ? c2 : c;
+        const ball = new T.Mesh(f.element === 5 ? gem : rock, paint(-tint));
+        pulse(ball, now, travel, (u) => {
+          ball.position.copy(curve(u, k));
+          ball.scale.setScalar((0.045 + 0.142 * u) * (k ? 0.73 : 1));
+          ball.rotation.set(5 * u, 8 * u, 3 * u);
+        });
+        for (let j = 1; j <= 18; j++) {
+          const u = j / 18,
+            pt = curve(u, k),
+            t = now + u * travel;
+          const drift = new V(
+            Math.sin(j * 1.2) * 0.18,
+            0.12 + Math.random() * 0.28,
+            Math.cos(j * 1.2) * 0.18,
+          );
+          sparkle(
+            pt,
+            j % 4 ? tint : 0xfffadf,
+            t,
+            drift,
+            0.029 + 0.067 * u,
+            270 + u * 105,
+          );
+          if (j % 4 === 1) bloom(pt, tint, 0.27 + u * 0.81, t, 240);
+        }
       }
     }
     const impact = now + travel;
+    if (f.form !== 2) {
+      const burst = new T.Mesh(sealPlane, sealMaterial);
+      burst.position.copy(to);
+      burst.lookAt(from);
+      pulse(burst, impact - 40, 440, (u, o) => {
+        o.scale.setScalar((0.52 + 2.3 * u) * (1 - u ** 6));
+        o.rotateZ(0.046);
+      });
+    }
     bloom(to, c, 2.1, impact, 325);
     for (let i = 0; i < 15; i++) {
       const a = i * 2.4;

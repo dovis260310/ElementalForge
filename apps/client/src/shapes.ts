@@ -12,7 +12,7 @@ export function paint(color: number) {
       color,
       color < 0
         ? new T.MeshBasicMaterial({ color: -color })
-        : new T.MeshLambertMaterial({ color, flatShading: true }),
+        : new T.MeshLambertMaterial({ color, flatShading: false }),
     );
   return palette.get(color)!;
 }

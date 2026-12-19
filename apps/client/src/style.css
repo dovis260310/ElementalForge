@@ -26,7 +26,7 @@ canvas {
   display: block;
 }
 #home {
-  background: linear-gradient(90deg, #081823fa, #102235cb 31%, transparent 75%);
+  background: linear-gradient(90deg, #21172cf5, #26223bc7 31%, transparent 69%);
   padding: 6vh 8%;
   overflow: auto;
   align-content: center;
@@ -54,7 +54,7 @@ small {
 }
 p {
   line-height: 1.5;
-  color: #d5e5e2;
+  color: #f8e7dc;
 }
 button,
 select,
@@ -63,7 +63,7 @@ input {
   border: 1px solid #b2d4ce60;
   border-radius: 9px;
   padding: 12px 16px;
-  background: #142b36e8;
+  background: #292139de;
   color: inherit;
   min-width: 0;
 }
@@ -116,9 +116,9 @@ dialog > button:not(#close) {
 dialog,
 #notice:not(:empty),
 #keys {
-  background: #0a1d29ec;
+  background: #282039e0;
   box-shadow: 0 5px 25px #10283035;
-  border: 1px solid #afd4de52;
+  border: 1px solid #ffd98c80;
   border-radius: 13px;
   padding: 14px;
 }
@@ -165,7 +165,7 @@ dialog,
 }
 #goal,
 #level {
-  color: #b2d4ce;
+  color: #e5d9d4;
   font-size: 13px;
 }
 #start {
@@ -438,7 +438,7 @@ select {
 }
 #keys {
   font-size: 12px;
-  background: #091c29b0;
+  background: #1f1631c2;
   color: white;
 }
 #actions {
@@ -448,12 +448,12 @@ select {
   width: max-content;
 }
 #cast {
-  background: linear-gradient(#ffebad, #e9b45c);
+  background: linear-gradient(#fff0b6, #fdb855);
 }
 .panel,
 #options button,
 #forge {
-  background: #0b1b29d9;
+  background: #261d36d9;
   border-color: #fff5;
 }
 #stats {

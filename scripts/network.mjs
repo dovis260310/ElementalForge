@@ -23,12 +23,17 @@ try {
   );
   assert.equal(server.exitCode, null);
   const client = new Client("ws://127.0.0.1:" + port);
-  const snapshots = new Map(),
+  const freeShots = new Map(),
+    snapshots = new Map(),
     defeats = new Map();
   function watch(r) {
     rooms.push(r);
     r.onMessage("world", (w) => snapshots.set(r, w));
     r.onMessage("fx", (events) => {
+      const miss = events.find(
+        (event) => event.kind === "cast" && !event.victim && event.height > 4,
+      );
+      if (miss) freeShots.set(r, miss);
       const kill = events.find((event) => event.kind === "defeat");
       if (kill) defeats.set(r, kill.victim);
     });
@@ -51,6 +56,10 @@ try {
   await old.leave();
   await until(() => snapshots.get(host).players.length === 3);
   watch(await join());
+  host.send("action", ["input", 0, 0, true, 0, 0.65, false]);
+  await until(() => rooms.every((r) => freeShots.has(r)));
+  assert.equal(new Set(rooms.map((r) => freeShots.get(r).height)).size, 1);
+  host.send("action", ["input", 0, 0, false, 0, 0, false]);
   host.send("action", ["start"]);
   await until(() => rooms.every((r) => snapshots.get(r)?.phase === "hunt"));
   for (let i = 0; i < 32 && !defeats.has(host); i++) {
@@ -60,7 +69,7 @@ try {
   await until(() => rooms.every((r) => defeats.has(r)));
   assert.equal(new Set(rooms.map((r) => defeats.get(r))).size, 1);
   console.log(
-    "PASS: four seats, full room rejection, movement, host gate, crafting, leave/rejoin and synced first-person kill",
+    "PASS: four seats, full room rejection, movement, host gate, crafting, leave/rejoin, free cast and synced first-person kill",
   );
 } finally {
   await Promise.allSettled(rooms.map((r) => r.leave()));

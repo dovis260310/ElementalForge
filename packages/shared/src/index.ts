@@ -1,4 +1,4 @@
-export const PROTOCOL_VERSION = 3,
+export const PROTOCOL_VERSION = 4,
   ROOM_NAME = "forge",
   MAX_PLAYERS = 4,
   RADIUS = 13,
@@ -77,6 +77,7 @@ export type Hero = Actor & {
   bag: number[];
   book: Recipe[];
   slot: number;
+  channel: number;
   cd: number;
 };
 export type Enemy = Actor & {
@@ -100,27 +101,28 @@ export type Flash = {
   form?: number;
   monster?: number;
   damage?: number;
+  height?: number;
 };
 export type Aim = { yaw: number; pitch: number; assist: boolean };
-export function floorHeight(x: number, z: number) {
-  const row = Math.round(z);
-  const center = 2 + Math.round(1.65 * Math.sin(row * 0.34));
-  return Math.abs(Math.round(x) - center) <= 1 ? -0.33 : 0;
+export const WINDUP = 5;
+// The playable meadow is level. Hills and waterfalls sit outside the arena.
+export function floorHeight(_x: number, _z: number) {
+  return 0;
 }
 export function targetHeight(kind: number) {
   return [0.73, 1.25, 0.95, 1.83][kind] ?? 1;
 }
 export const EYE = 1.54;
-export const pines = [
-  [-5, -6.5, 6.7],
-  [6, -8, 5.8],
+export const palms = [
+  [-9, -6.5, 4.7],
+  [10, -7, 4.5],
   [-8, 3, 5.1],
   [8, 4, 6.4],
   [5, 9, 4.2],
   [-4, 10, 4.1],
 ] as const;
 function avoidTrunks(p: Point) {
-  for (const [x, z, h] of pines) {
+  for (const [x, z, h] of palms) {
     const dx = p.x - x,
       dz = p.z - z,
       r = h * 0.046 + 0.24;
@@ -130,31 +132,40 @@ function avoidTrunks(p: Point) {
     p.z = z + Math.sin(a) * r;
   }
 }
-export function focus(p: Point, enemies: Enemy[], aim: Aim, range: number) {
-  const cos = Math.cos(aim.pitch);
-  let best: Enemy | undefined,
-    score = -1;
+// Intersect the view ray with the ground and the nearest monster hit volume.
+export function trace(p: Point, enemies: Enemy[], aim: Aim, range: number) {
+  const cos = Math.cos(aim.pitch),
+    dx = cos * Math.sin(aim.yaw),
+    dz = -cos * Math.cos(aim.yaw),
+    dy = Math.sin(aim.pitch);
+  const eye = EYE + floorHeight(p.x, p.z);
+  let t = dy < 0 ? Math.min(range, (eye - 0.06) / -dy) : range;
+  let victim: Enemy | undefined;
   for (const e of enemies) {
-    const d = distance(e, p);
-    if (e.hp <= 0 || d > range) continue;
-    const dy =
-      floorHeight(e.x, e.z) +
-      targetHeight(e.kind) -
-      floorHeight(p.x, p.z) -
-      EYE;
-    const dot =
-      (cos *
-        ((e.x - p.x) * Math.sin(aim.yaw) - (e.z - p.z) * Math.cos(aim.yaw)) +
-        Math.sin(aim.pitch) * dy) /
-      Math.max(0.001, Math.hypot(d, dy));
-    const cone =
-      0.105 + Math.atan2(e.kind === 3 ? 1.45 : 0.68, Math.max(0.1, d));
-    if (dot > Math.cos(cone) && dot > score) {
-      best = e;
-      score = dot;
+    if (e.hp <= 0 || distance(e, p) > range) continue;
+    const x = e.x - p.x,
+      y = targetHeight(e.kind) + floorHeight(e.x, e.z) - eye,
+      z = e.z - p.z;
+    const projection = x * dx + y * dy + z * dz;
+    if (projection <= 0) continue;
+    const radius = [0.77, 0.72, 0.94, 1.62][e.kind] ?? 0.77;
+    const square =
+      radius * radius - (x * x + y * y + z * z - projection * projection);
+    if (square < 0) continue;
+    const entry = Math.max(0.01, projection - Math.sqrt(square));
+    if (entry < t) {
+      t = entry;
+      victim = e;
     }
   }
-  return best;
+  return {
+    victim,
+    to: { x: p.x + t * dx, z: p.z + t * dz },
+    height: eye + t * dy,
+  };
+}
+export function focus(p: Point, enemies: Enemy[], aim: Aim, range: number) {
+  return trace(p, enemies, aim, range).victim;
 }
 export type World = {
   players: Hero[];
@@ -192,6 +203,7 @@ export function hero(id: string, name: unknown): Hero {
     bag: [3, 2, 1, 1, 0, 0, 0, 0, 0, 0],
     book: [[...starter]],
     slot: 0,
+    channel: 0,
     cd: 0,
   };
 }
@@ -262,9 +274,15 @@ export class Game {
       return;
     }
     if (cmd === "start" && w.phase === "camp" && p === w.players[0]) {
+      for (const hero of w.players) {
+        hero.channel = 0;
+        hero.cd = 0;
+        hero.mana = 100;
+      }
       this.spawn();
       return;
     }
+    if (p.channel && (cmd === "equip" || cmd === "craft")) p.channel = 0;
     if (cmd === "equip" && Number.isInteger(a) && p.book[a]) p.slot = a;
     if (cmd === "craft" && valid(a) && p.hp > 0 && w.phase === "camp") {
       const known = p.book.findIndex((r) => r.join() === a.join());
@@ -312,23 +330,32 @@ export class Game {
     const near = this.world.enemies
       .filter((e) => e.hp > 0 && distance(e, p) <= s.range)
       .sort((a, b) => distance(a, p) - distance(b, p));
-    const locked = aim && focus(p, near, aim, s.range);
-    const first =
-      locked ?? (!aim || aim.assist || f === 2 ? near[0] : undefined);
-    if (locked) near.unshift(...near.splice(near.indexOf(locked), 1));
-    if (!first) return;
+    const manual = aim && !aim.assist;
+    const shot = aim && trace(p, near, aim, s.range);
+    const first = shot?.victim ?? (!manual ? near[0] : undefined);
+    if (!manual && !first) return;
+    const to = first ? point(first) : shot!.to;
+    const height = first ? targetHeight(first.kind) : shot!.height;
     const targets =
-      f === 0
-        ? [first]
+      f === 2
+        ? near
         : f === 1
           ? this.world.enemies.filter(
-              (e) => e.hp > 0 && distance(e, first) < 3.6,
+              (e) =>
+                e.hp > 0 &&
+                Math.hypot(
+                  e.x - to.x,
+                  e.z - to.z,
+                  targetHeight(e.kind) - height,
+                ) < 3.6,
             )
-          : f === 2
-            ? near
-            : near.slice(0, 3);
+          : !first
+            ? []
+            : f === 3
+              ? [first, ...near.filter((e) => e !== first).slice(0, 2)]
+              : [first];
     p.mana -= s.mana;
-    p.cd = s.cooldown;
+    p.cd = manual ? Math.max(3, s.cooldown - WINDUP) : s.cooldown;
     const color = colors[r[0]]!;
     const fx = {
       kind: "cast" as const,
@@ -337,13 +364,14 @@ export class Game {
       secondary: r[1],
       form: f,
     };
-    if (f === 1 || f === 2)
+    if (f === 1 || f === 2 || !first)
       this.flashes.push({
         ...fx,
         from: point(p),
-        to: point(f === 2 ? p : first),
+        to: f === 2 ? point(p) : to,
+        height: f === 2 ? 0.1 : height,
         color,
-        area: f === 2 ? s.range : 3.6,
+        area: f === 2 ? s.range : f === 1 ? 3.6 : 0,
       });
     for (const e of targets) {
       const damage = s.damage + 3 * (p.level - 1);
@@ -387,8 +415,17 @@ export class Game {
       if (input && input.ttl-- > 0) {
         move(p, input.x, input.z, 0.245);
         avoidTrunks(p);
-        if (input.cast) this.cast(p, input.aim);
-      }
+        if (p.channel) {
+          if (!input.aim) p.channel = 0;
+          else if (--p.channel === 0)
+            this.cast(p, { ...input.aim, assist: false });
+        } else if (input.cast) {
+          if (input.aim && !input.aim.assist) {
+            if (!p.cd && p.mana >= spell(p.book[p.slot]!).mana)
+              p.channel = WINDUP;
+          } else this.cast(p, input.aim);
+        }
+      } else p.channel = 0;
     }
     if (w.phase !== "hunt") return;
     for (const e of w.enemies) {
@@ -473,6 +510,7 @@ export class Game {
         p.hp = p.max;
         p.mana = 100;
         p.cd = 0;
+        p.channel = 0;
       }
     }
   }

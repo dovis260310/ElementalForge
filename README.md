@@ -2,6 +2,12 @@
 
 Game RPG 3D low-poly góc nhìn thứ nhất chạy trên web. Thử phối nguyên tố, rèn phép rồi chiến đấu qua năm đợt quái trong một đấu trường. Có chế độ chơi một mình và phòng bạn bè 2–4 người.
 
+## Chơi ngay trên máy
+
+Mở [ElementalForge-Sunvale.html](play/ElementalForge-Sunvale.html) trên GitHub, chọn **Download raw file** rồi mở tệp đã tải bằng Chrome hoặc Edge có WebGL 2. Bản này chơi đơn ngoại tuyến. Để chơi cùng bạn bè, chạy máy chủ theo hướng dẫn bên dưới.
+
+![Niệm phép trong Thung Lũng Nhật Quang](play/ElementalForge-Casting.jpg)
+
 ## Chạy game
 
 Cần Node.js 24, npm và trình duyệt có WebGL 2. Chạy ở thư mục gốc.

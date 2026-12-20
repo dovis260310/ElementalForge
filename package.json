@@ -1,0 +1,30 @@
+{
+  "name": "elemental-forge",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "engines": {
+    "node": ">=22.12.0"
+  },
+  "workspaces": [
+    "packages/shared",
+    "apps/server",
+    "apps/client"
+  ],
+  "scripts": {
+    "dev": "npm run build:shared && node scripts/dev.mjs",
+    "build:shared": "npm run build -w @elemental-forge/shared",
+    "build": "npm run build --workspaces --if-present && node scripts/pack.mjs",
+    "typecheck": "npm run build:shared && npm run typecheck --workspaces --if-present",
+    "test": "npm run build:shared && vitest run --maxWorkers=1",
+    "dev:client": "npm run build:shared && npm run dev -w @elemental-forge/client",
+    "start:server": "npm run start -w @elemental-forge/server",
+    "test:network": "npm run build:shared && npm run build -w @elemental-forge/server && node scripts/network.mjs",
+    "start": "node apps/server/dist/index.js"
+  },
+  "devDependencies": {
+    "@types/node": "^24.0.0",
+    "typescript": "~5.9.3",
+    "vitest": "^4.1.0"
+  }
+}

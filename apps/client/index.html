@@ -1,0 +1,82 @@
+<!doctype html>
+<html lang="vi">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width,initial-scale=1" />
+    <title>Elemental Forge • Thung Lũng Nhật Quang</title>
+  </head>
+  <body>
+    <canvas id="game"></canvas>
+    <main id="home">
+      <section class="menu">
+        <small>✦ &nbsp; THUNG LŨNG NHẬT QUANG</small>
+        <h1>Elemental<br /><em>Forge</em></h1>
+        <p>Rèn phép từ sáu nguyên tố. Bảo vệ cánh cổng qua năm đợt quái.</p>
+        <input
+          id="name"
+          maxlength="16"
+          aria-label="Tên phù thủy"
+          placeholder="Tên phù thủy"
+        />
+        <button id="solo" class="gold">Chơi một mình</button>
+        <div id="online">
+          <button id="create">Tạo phòng</button
+          ><button id="join">Vào phòng</button>
+        </div>
+        <p id="message" role="status"></p>
+      </section>
+    </main>
+    <div id="hud" hidden>
+      <div id="hurt"></div>
+      <div id="reticle" aria-hidden="true"></div>
+      <div id="radar" hidden aria-label="Vị trí quái"></div>
+      <section id="stats" class="panel">
+        <b id="identity"></b>
+        <div class="meter"><i id="hp"></i></div>
+        <div class="meter"><i id="mp"></i></div>
+        <span id="level"></span>
+        <div id="party"></div>
+      </section>
+      <section id="stage" class="panel">
+        <b id="wave"></b>
+        <div id="goal"></div>
+        <button id="start" class="gold">Bắt đầu</button>
+      </section>
+      <section id="options">
+        <button id="code" hidden></button><button id="exit">Rời trận</button>
+      </section>
+      <div id="loot" hidden></div>
+      <div id="notice" role="status"></div>
+      <div id="keys">
+        WASD di chuyển　·　Chuột trái niệm phép　·　Chuột phải ngắm　·　F rèn
+        phép　·　Esc nhả chuột
+      </div>
+      <div id="actions">
+        <button id="forge">✦ Rèn phép</button
+        ><button id="cast" class="gold"></button>
+      </div>
+      <div id="stick"><i></i></div>
+    </div>
+    <dialog id="book">
+      <button id="close" aria-label="Đóng">×</button><small>SÁCH PHÉP</small>
+      <h2>Lò nguyên tố</h2>
+      <div id="recipe"></div>
+      <p id="bag"></p>
+      <p id="preview"></p>
+      <button class="gold" id="make">Rèn và trang bị</button>
+      <h3>Phép đã học</h3>
+      <div id="known"></div>
+    </dialog>
+    <dialog id="lobby">
+      <h2>Vào phòng</h2>
+      <input
+        id="room"
+        placeholder="Mã phòng"
+        aria-label="Mã phòng"
+        maxlength="40"
+      /><button id="connect" class="gold">Kết nối</button
+      ><button id="back">Quay lại</button>
+    </dialog>
+    <script type="module" src="/src/main.ts"></script>
+  </body>
+</html>

@@ -105,6 +105,7 @@ export type Flash = {
 };
 export type Aim = { yaw: number; pitch: number; assist: boolean };
 export const WINDUP = 5;
+export const BOSS_RADIUS = 3.5, BOSS_WINDUP = 28;
 // The playable meadow is level. Hills and waterfalls sit outside the arena.
 export function floorHeight(_x: number, _z: number) {
   return 0;
@@ -462,13 +463,13 @@ export class Game {
       if (e.warning) {
         if (--e.warning === 0) {
           for (const p of w.players)
-            if (distance(p, e.aim) < 3.5) this.hurt(p, 32);
+            if (distance(p, e.aim) < BOSS_RADIUS) this.hurt(p, 32);
           this.flashes.push({
             kind: "strike",
             from: point(e),
             to: e.aim,
             color: 0xff401c,
-            area: 3.5,
+            area: BOSS_RADIUS,
           });
           e.cd = 35;
         }
@@ -487,7 +488,7 @@ export class Game {
       else if (!e.cd) {
         if (e.kind === 3) {
           e.aim = point(target);
-          e.warning = 28;
+          e.warning = BOSS_WINDUP;
         } else {
           this.hurt(target, [8, 5, 15][e.kind]!);
           e.cd = [25, 17, 35][e.kind]!;

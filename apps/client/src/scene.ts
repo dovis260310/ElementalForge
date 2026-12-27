@@ -1,7 +1,6 @@
 import * as T from "three";
 import {
   WINDUP,
-  colors,
   EYE,
   focus,
   floorHeight,
@@ -13,8 +12,10 @@ import {
 } from "@elemental-forge/shared";
 import { forest } from "./forest";
 import { staffRig, makeMagic, allySeal } from "./magic";
-import { beast, wizard } from "./models";
-import { part, paint, disc, cube, ring } from "./shapes";
+import { character } from "./models";
+import { quality } from "./quality";
+import { dangerZone } from "./danger";
+import { part, cube } from "./shapes";
 import { look, sight } from "./look";
 
 export function createScene(canvas: HTMLCanvasElement) {
@@ -28,17 +29,14 @@ export function createScene(canvas: HTMLCanvasElement) {
     camera = new T.PerspectiveCamera(69, 1, 0.034, 145);
   scene.add(camera);
   camera.rotation.order = "YXZ";
-  const landscape = forest(scene, renderer);
-  const portrait = wizard();
+  const landscape = forest(scene);
+  const portrait = character();
   portrait.scale.setScalar(1.26);
   scene.add(portrait);
   // Render the held items on a cleared depth buffer. They never clip into scenery.
   const overlay = new T.Scene(),
     handsCamera = new T.PerspectiveCamera(69, 1, 0.015, 4);
-  overlay.add(handsCamera, new T.HemisphereLight(0xfff5ec, 0xaaa5e4, 1.9));
-  const key = new T.DirectionalLight(0xfff5cf, 2.16);
-  key.position.set(-2, 4, 1);
-  overlay.add(key);
+  overlay.add(handsCamera);
   const rig = staffRig(handsCamera);
   const magic = makeMagic(scene, {
     ...rig,
@@ -47,9 +45,9 @@ export function createScene(canvas: HTMLCanvasElement) {
   const units = new Map<
     string,
     {
-      model: T.Group;
+      model: ReturnType<typeof character>;
+      facing?: number;
       bar: T.Mesh;
-      alert: T.Mesh;
       hit: number;
       seal?: T.Mesh;
       defeat?: number;
@@ -63,36 +61,27 @@ export function createScene(canvas: HTMLCanvasElement) {
   const dots = Array.from({ length: 12 }, () =>
     radar.appendChild(document.createElement("i")),
   );
-  const warningMat = new T.MeshBasicMaterial({
-    color: 0xff3619,
-    transparent: true,
-    opacity: 0.47,
-    depthWrite: false,
-  });
+  const showDanger = dangerZone(scene);
   let effectTime = 0,
     previousHp = 0,
     last = -100,
     active = false,
     walk = 0,
     sway = 0;
-  const idle = new T.Vector3();
-  function resize() {
-    const ratio = Math.min(1, 1420 / innerWidth, 900 / innerHeight);
-    renderer.setSize(
-      Math.floor(innerWidth * ratio),
-      Math.floor(innerHeight * ratio),
-      false,
-    );
+  const idle = new T.Vector3(),
+    projected = new T.Vector3();
+  const seen = new Set<string>();
+  const ready = quality((width, height, density) => {
+    renderer.setSize(width, height, false);
+    landscape.density(density);
     handsCamera.aspect = camera.aspect = innerWidth / innerHeight;
     camera.fov = innerWidth < innerHeight ? 80 : 69;
     camera.updateProjectionMatrix();
     handsCamera.updateProjectionMatrix();
-  }
-  resize();
-  window.addEventListener("resize", resize);
+  });
   renderer.autoClear = false;
   function draw(time: number, w?: World, me?: Hero) {
-    if (time - last < 31) return;
+    if (document.hidden || !ready(time, !!me)) return;
     const delta = Math.min(100, time - last);
     last = time;
     // Preserve visible windup and impact frames when rendering falls behind.
@@ -109,7 +98,7 @@ export function createScene(canvas: HTMLCanvasElement) {
       camera.rotation.set(-0.016, 0, 0);
       const x = Math.min(4, camera.aspect * 1.39);
       portrait.position.set(x, floorHeight(x, -1.2), -1.2);
-      portrait.rotation.y = 3.08 + Math.sin(time * 0.0009) * 0.16;
+      portrait.pose(camera, time * 0.003, 0, false, Math.PI);
       previousHp = 0;
     } else {
       const height = floorHeight(me.x, me.z) + EYE;
@@ -156,15 +145,16 @@ export function createScene(canvas: HTMLCanvasElement) {
             "px," +
             (z * c - x * s) * k +
             "px)";
-          d.className =
+          const kind =
             enemy.kind === 3 ? "boss" : target === enemy ? "target" : "";
+          if (d.className !== kind) d.className = kind;
         });
       }
     }
     active = !!me;
     camera.updateMatrixWorld();
     handsCamera.updateMatrixWorld();
-    landscape(time, camera);
+    landscape.update(time, camera, w?.wave ?? 0);
     for (const f of pending.splice(0)) {
       if (!me) continue;
       magic.flash(f, me.id, effectTime);
@@ -201,14 +191,14 @@ export function createScene(canvas: HTMLCanvasElement) {
         numbers.splice(i, 1);
         continue;
       }
-      const q = p.clone().project(camera);
+      const q = projected.copy(p).project(camera);
       label.hidden = q.z > 1 || q.z < 0 || u < 0 || Math.abs(q.x) > 1;
       label.style.left = (q.x + 1) * 50 + "%";
       label.style.top = (1 - q.y) * 50 + "%";
       label.style.transform = "translate(-50%," + -u * 64 + "px)";
       label.style.opacity = String(Math.min(1, 2.3 - u * 2.3));
     }
-    const seen = new Set<string>();
+    seen.clear();
     for (const u of w ? [...w.players, ...w.enemies] : []) {
       if (u === me) continue;
       const enemy = "kind" in u,
@@ -216,7 +206,7 @@ export function createScene(canvas: HTMLCanvasElement) {
       seen.add(u.id);
       let a = units.get(u.id);
       if (!a) {
-        const model = enemy ? beast(u.kind) : wizard();
+        const model = character(enemy ? u.kind : 4);
         model.position.set(u.x, 0, u.z);
         scene.add(model);
         const bar = part(
@@ -228,34 +218,23 @@ export function createScene(canvas: HTMLCanvasElement) {
           0,
           1,
         );
-        const alert = new T.Mesh(disc, warningMat);
-        alert.scale.set(3.5, 0.02, 3.5);
-        const edge = part(alert, ring, -0xff3814, 0, 1, 0, 1, 1, 1);
-        edge.rotation.x = -Math.PI / 2;
-        scene.add(alert);
-        a = { model, bar, alert, hit: -1000 };
+        a = { model, bar, hit: -1000 };
         if (!enemy) {
           a.seal = allySeal();
           model.add(a.seal);
         }
         units.set(u.id, a);
       }
-      const { model, bar, alert } = a;
+      const { model, bar } = a;
       const hit =
         effectTime < a.hit ? 0 : Math.max(0, 1 - (effectTime - a.hit) / 216);
-      const beat = time * 0.009 + u.id.charCodeAt(1);
+      const beat = time * 0.009 + u.id.charCodeAt(0);
       const dist = Math.hypot(u.x - model.position.x, u.z - model.position.z);
       if (!enemy && dist > 0.045)
-        model.rotation.y = Math.atan2(
-          u.x - model.position.x,
-          u.z - model.position.z,
-        );
+        a.facing = Math.atan2(u.x - model.position.x, u.z - model.position.z);
       model.position.x += (u.x - model.position.x) * 0.6;
       model.position.z += (u.z - model.position.z) * 0.6;
-      model.position.y =
-        floorHeight(u.x, u.z) +
-        0.052 +
-        (enemy && u.kind === 1 ? 0.46 + Math.sin(beat) * 0.16 : 0);
+      model.position.y = floorHeight(u.x, u.z);
       model.visible = bar.visible =
         u.hp > 0 && (enemy || !me || Math.hypot(me.x - u.x, me.z - u.z) > 0.65);
       if (!enemy && a.seal) {
@@ -263,43 +242,35 @@ export function createScene(canvas: HTMLCanvasElement) {
         a.seal.rotation.z = effectTime * 0.004;
         model.rotation.x = -0.036 * u.channel;
       }
-      if (enemy && me) {
-        model.rotation.y = Math.atan2(me.x - u.x, me.z - u.z);
-        model.rotation.x = -hit * 0.29;
-        const size = boss ? 2.15 : u.kind === 2 ? 1.24 : 1;
-        model.scale.set(
-          size * (1 + hit * 0.18),
-          size * (1 + 0.045 * Math.sin(beat) - 0.2 * hit),
-          size,
-        );
-        model.getObjectByName("footA")!.position.z =
-          0.14 + 0.105 * Math.sin(beat);
-        model.getObjectByName("footB")!.position.z =
-          0.14 - 0.105 * Math.sin(beat);
-      } else if (!enemy)
-        (model.getObjectByName("focus") as T.Mesh).material = paint(
-          -colors[u.book[u.slot]![0]]!,
-        );
-      bar.scale.set(((boss ? 2.55 : 1.08) * u.hp) / u.max, 0.062, 0.03);
+      model.pose(camera, beat, hit, dist > 0.015, a.facing);
+      model.scale.setScalar(boss ? 2.15 : enemy && u.kind === 2 ? 1.24 : 1);
+      if (boss) bar.visible = false;
+      bar.scale.set(((boss ? 2.55 : 1.08) * u.hp) / u.max, 0.042, 0.02);
       bar.position.copy(model.position);
-      bar.position.y += boss ? 3.9 : enemy ? (u.kind === 2 ? 2.11 : 1.79) : 3;
+      bar.position.y += boss
+        ? 3.9
+        : enemy
+          ? u.kind === 2
+            ? 2.11
+            : u.kind === 1
+              ? 2.18
+              : 1.79
+          : 3;
       bar.quaternion.copy(camera.quaternion);
-      alert.visible = enemy && u.warning > 0;
-      if (enemy) alert.position.set(u.aim.x, 0.079, u.aim.z);
     }
     for (const [id, a] of units)
       if (!seen.has(id)) {
         if (me && a.defeat !== undefined && effectTime - a.defeat < 340) {
-          a.bar.visible = a.alert.visible = false;
+          a.bar.visible = false;
           const k = Math.max(0, (effectTime - a.defeat - 190) / 150);
-          a.model.scale.multiplyScalar(1 - k * 0.72);
+          a.model.scale.y = a.model.scale.x * (1 - k * 0.72);
           a.model.rotation.x = -k * 0.9;
           continue;
         }
-        scene.remove(a.model, a.bar, a.alert);
+        scene.remove(a.model, a.bar);
         units.delete(id);
       }
-    warningMat.opacity = 0.32 + 0.16 * Math.sin(time * 0.015);
+    showDanger(w);
     magic.update(effectTime, !!me);
     renderer.clear();
     renderer.render(scene, camera);

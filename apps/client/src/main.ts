@@ -5,8 +5,10 @@ import {
   Game,
   valid,
   STEP,
+  BOSS_RADIUS,
   ROOM_NAME,
   elements,
+  colors,
   materials,
   forms,
   traits,
@@ -339,6 +341,7 @@ cast.onlostpointercapture = () => {
   press = false;
 };
 const key = (a: string, b: string) => Number(keys.has(a) || keys.has(b));
+let iconKey = "";
 let counter = 0,
   tap = false;
 setInterval(() => {
@@ -393,20 +396,13 @@ setInterval(() => {
       .map((h) => h.name + " " + h.hp + " HP")
       .join(" · "),
   );
-  write("identity", p.name + " · Cấp " + p.level);
+  write("identity", p.name);
+  write("xp", p.xp + " XP");
+  write("level", String(p.level));
+  write("health", p.hp + " / " + p.max + (p.shield ? " +" + p.shield : ""));
+  write("mana", Math.floor(p.mana) + " / 100");
   el("hp").style.width = (p.hp / p.max) * 100 + "%";
   el("mp").style.width = p.mana + "%";
-  write(
-    "level",
-    p.hp +
-      " HP " +
-      (p.shield ? "+" + p.shield : "") +
-      " · " +
-      Math.floor(p.mana) +
-      " MP · " +
-      p.xp +
-      " XP",
-  );
   write(
     "wave",
     end
@@ -418,10 +414,15 @@ setInterval(() => {
         : "Đợt " + wave + "/5",
   );
   const boss = enemies.find((e) => e.kind === 3);
+  el("boss").hidden = !boss;
+  if (boss) {
+    el("bossHp").style.width = (100 * boss.hp) / boss.max + "%";
+    write("bossValue", boss.hp + " HP");
+  }
   write(
     "goal",
     (boss
-      ? monsters[3] + " " + boss.hp + " HP"
+      ? monsters[3]!
       : phase === "hunt"
         ? enemies.length + " quái"
         : kills + " đã hạ") + (room ? " · " + players.length + "/4" : ""),
@@ -430,9 +431,29 @@ setInterval(() => {
   write("start", end ? "Chơi lại" : wave === 4 ? "Gọi boss" : "Bắt đầu đợt");
   const r = p.book[p.slot]!,
     s = spell(r);
-  write("cast", s.name + " · " + s.mana + " MP");
-  cast.style.boxShadow =
-    "inset " + (p.cd / s.cooldown) * cast.clientWidth + "px 0 #55362155";
+  write("spell", s.name);
+  write("cost", s.mana + " MP");
+  if (iconKey !== s.name) {
+    iconKey = s.name;
+    const icon = el("icon");
+    write("icon", ["♨", "≈", "≋", "◆", "ϟ", "❄"][r[0]]!);
+    icon.style.setProperty(
+      "--a",
+      "#" + colors[r[0]]!.toString(16).padStart(6, "0"),
+    );
+    icon.style.setProperty(
+      "--b",
+      "#" + colors[r[1]]!.toString(16).padStart(6, "0"),
+    );
+  }
+  cast.style.setProperty(
+    "--cooldown",
+    Math.min(100, (p.cd / s.cooldown) * 100) + "%",
+  );
+  const danger =
+    boss?.warning &&
+    Math.hypot(p.x - boss.aim.x, p.z - boss.aim.z) < BOSS_RADIUS;
+  el("notice").classList.toggle("danger", !!danger && p.hp > 0 && !end);
   write(
     "notice",
     end
@@ -449,8 +470,8 @@ setInterval(() => {
                 ? "Đã nhận nguyên liệu · Rèn phép trước đợt mới"
                 : "Nhấn Enter vào trận · Có thể thử phép tại đây"
               : "Chờ chủ phòng bắt đầu"
-            : boss?.warning
-              ? "Tránh vòng đỏ!"
+            : danger
+              ? "Ra khỏi vòng đỏ!"
               : p.mana < s.mana
                 ? "Đang hồi mana…"
                 : "",

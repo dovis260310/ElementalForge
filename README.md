@@ -1,12 +1,20 @@
 # Elemental Forge · Thung Lũng Nhật Quang
 
-Game RPG 3D low-poly góc nhìn thứ nhất chạy trên web. Thử phối nguyên tố, rèn phép rồi chiến đấu qua năm đợt quái trong một đấu trường. Có chế độ chơi một mình và phòng bạn bè 2–4 người.
+Game nhập vai góc nhìn thứ nhất trên web. Khung cảnh 3D kết hợp ảnh toàn cảnh, thảm cỏ chuyển động và nhân vật dạng ảnh xoay theo góc nhìn. Thử phối nguyên tố, rèn phép rồi chiến đấu qua năm đợt quái trong một đấu trường. Có chế độ chơi một mình và phòng bạn bè 2–4 người.
 
 ## Chơi ngay trên máy
 
 Mở [ElementalForge-Sunvale.html](play/ElementalForge-Sunvale.html) trên GitHub, chọn **Download raw file** rồi mở tệp đã tải bằng Chrome hoặc Edge có WebGL 2. Bản này chơi đơn ngoại tuyến. Để chơi cùng bạn bè, chạy máy chủ theo hướng dẫn bên dưới.
 
 ![Niệm phép trong Thung Lũng Nhật Quang](play/ElementalForge-Casting.jpg)
+
+## Đồ họa trên trình duyệt
+
+Chọn **Tự động** để game điều chỉnh độ phân giải và mật độ cỏ theo thời gian dựng khung hình. Các mức **Nhẹ**, **Cân bằng** và **Cao** cho phép giữ cố định chất lượng. Nếu máy nóng hoặc thao tác chậm, thử **Nhẹ**. Game ghi nhớ lựa chọn khi trình duyệt cho phép.
+
+Ở đợt 5, vòng đỏ bên ngoài đánh dấu vùng nguy hiểm. Hãy ra ngoài trước khi vòng sáng bên trong chạm mép. Dòng cảnh báo biến mất khi bạn đã đứng ở chỗ an toàn.
+
+![Chúa sơn lâm chuẩn bị tung đòn](play/ElementalForge-Boss.jpg)
 
 ## Chạy game
 
@@ -35,7 +43,7 @@ Muốn chơi đơn không cần server, mở trực tiếp `apps/client/dist/Ele
 
 ## Phát triển và kiểm thử
 
-`npm run dev` chạy Vite ở cổng 5173 và Colyseus ở cổng 2567. Khởi động lại khi sửa shared hoặc server. Dùng `npm run typecheck`, `npm test`, `npm run test:network` (cổng 26381) và `npm run build`. `GET /health` kiểm tra server.
+`npm run dev` chạy Vite ở cổng 5173 và Colyseus ở cổng 2567. Khởi động lại khi sửa shared hoặc server. Dùng `npm run typecheck`, `npm test`, `npm run test:network` (cổng 26381) và `npm run test:web` (build rồi kiểm tra trên cổng 26382). `GET /health` kiểm tra server.
 
 ## Chơi trên nhiều máy
 

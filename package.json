@@ -19,6 +19,7 @@
     "test": "npm run build:shared && vitest run --maxWorkers=1",
     "dev:client": "npm run build:shared && npm run dev -w @elemental-forge/client",
     "start:server": "npm run start -w @elemental-forge/server",
+    "test:web": "npm run build && node scripts/check-web.mjs",
     "test:network": "npm run build:shared && npm run build -w @elemental-forge/server && node scripts/network.mjs",
     "start": "node apps/server/dist/index.js"
   },

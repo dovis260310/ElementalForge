@@ -1,5 +1,14 @@
 import { it, expect } from "vitest";
-import { Game, spell, valid, RADIUS, WINDUP, starter } from "./index.js";
+import {
+  Game,
+  spell,
+  valid,
+  RADIUS,
+  WINDUP,
+  BOSS_RADIUS,
+  BOSS_WINDUP,
+  starter,
+} from "./index.js";
 function setup() {
   const game = new Game(),
     p = game.add("one", "A")!;
@@ -226,5 +235,29 @@ it("resolves a ground blast at the cursor but never chains from empty air", () =
     for (let i = 0; i <= WINDUP; i++) game.tick();
     expect(e.hp < e.max).toBe(form === 1);
     expect(game.flashes[0]!.victim).toBeUndefined();
+  }
+});
+
+it("keeps the boss warning fixed and hits only inside the marked radius on impact", () => {
+  for (const offset of [-0.01, 0, 0.01]) {
+    const { game, p, w } = setup();
+    w.wave = 4;
+    game.command(p.id, ["start"]);
+    const boss = w.enemies.find((e) => e.kind === 3)!;
+    w.enemies = [boss];
+    Object.assign(boss, { x: 0, z: -3, cd: 0 });
+    const hp = p.hp;
+    game.tick();
+    expect(boss.warning).toBe(BOSS_WINDUP);
+    expect(boss.aim).toEqual({ x: 0, z: 0 });
+    p.x = BOSS_RADIUS + offset;
+    for (let i = 1; i < BOSS_WINDUP; i++) game.tick();
+    expect(p.hp).toBe(hp);
+    expect(boss.warning).toBe(1);
+    game.tick();
+    expect(p.hp).toBe(offset < 0 ? hp - 32 : hp);
+    expect(game.flashes).toMatchObject([
+      { kind: "strike", area: BOSS_RADIUS, to: { x: 0, z: 0 } },
+    ]);
   }
 });

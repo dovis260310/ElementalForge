@@ -8,8 +8,19 @@ const js = html.match(
 );
 const css = html.match(/<link[^>]*href="\/(assets\/[^"]+\.css)"[^>]*>/);
 if (!js || !css) throw Error("Expected one Vite script and stylesheet");
-const source = await read(js[1]),
-  style = await read(css[1]);
+let source = await read(js[1]);
+const style = await read(css[1]);
+// Hosted builds keep content-hashed image URLs for browser caching. Replace
+// only those exact Vite asset paths in the portable single-file edition.
+const images = new Set(source.match(/\/assets\/[\w-]+\.webp/g));
+if (!images.size) throw Error("No game textures found in Vite output");
+for (const path of images) {
+  const bytes = await readFile(new URL(path.slice(1), dir));
+  source = source.replaceAll(
+    path,
+    "data:image/webp;base64," + bytes.toString("base64"),
+  );
+}
 html = html
   .replace(
     js[0],

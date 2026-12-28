@@ -1,0 +1,120 @@
+<!doctype html>
+<html lang="vi">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width,initial-scale=1" />
+    <title>Elemental Forge • Thung Lũng Nhật Quang</title>
+  </head>
+  <body>
+    <canvas id="game"></canvas>
+    <main id="home">
+      <section class="menu">
+        <small>✦ &nbsp; THUNG LŨNG NHẬT QUANG</small>
+        <h1>Elemental<br /><em>Forge</em></h1>
+        <p>Rèn phép từ sáu nguyên tố. Bảo vệ cánh cổng qua năm đợt quái.</p>
+        <input
+          id="name"
+          maxlength="16"
+          aria-label="Tên phù thủy"
+          placeholder="Tên phù thủy"
+        />
+        <button id="solo" class="gold">Chơi một mình</button>
+        <div id="online">
+          <button id="create">Tạo phòng</button
+          ><button id="join">Vào phòng</button>
+        </div>
+        <label class="quality"
+          >Đồ họa
+          <select id="quality">
+            <option value="auto">Tự động</option>
+            <option value="0">Nhẹ</option>
+            <option value="1">Cân bằng</option>
+            <option value="2">Cao</option>
+          </select>
+        </label>
+        <details>
+          <summary>Điều khiển</summary>
+          <p>
+            WASD di chuyển · Chuột trái niệm phép · Chuột phải ngắm · Space tự
+            đánh · F rèn phép · Esc nhả chuột.
+          </p>
+          <p>
+            Cảm ứng dùng cần trái để đi, vuốt để xoay và giữ tên phép để đánh.
+          </p>
+        </details>
+        <p id="message" role="status"></p>
+      </section>
+    </main>
+    <div id="hud" hidden>
+      <div id="hurt"></div>
+      <div id="reticle" aria-hidden="true"></div>
+      <div id="radar" hidden aria-label="Vị trí quái"></div>
+      <section id="stats" class="panel">
+        <span id="level" aria-label="Cấp"></span>
+        <div class="heading"><b id="identity"></b><span id="xp"></span></div>
+        <div class="meter"><i id="hp"></i></div>
+        <span id="health"></span>
+        <div class="meter"><i id="mp"></i></div>
+        <span id="mana"></span>
+        <div id="party"></div>
+      </section>
+      <section id="stage" class="panel">
+        <b id="wave"></b>
+        <div id="goal"></div>
+        <div id="boss" hidden>
+          <div class="meter"><i id="bossHp"></i></div>
+          <span id="bossValue"></span>
+        </div>
+        <button id="start" class="gold">Bắt đầu</button>
+      </section>
+      <section id="options">
+        <button id="code" hidden></button><button id="exit">Rời trận</button>
+      </section>
+      <div id="loot" hidden></div>
+      <div id="notice" role="status"></div>
+      <div id="actions">
+        <button id="forge">
+          <svg
+            viewBox="0 0 32 28"
+            width="32"
+            height="28"
+            fill="none"
+            stroke="currentColor"
+            stroke-width="1.5"
+            aria-hidden="true"
+          >
+            <path
+              d="M2 5h28l-3 6h-5q-5 8 3 10v3H7v-3q8-1 4-9L2 7zM7 21h18"
+            /></svg
+          ><kbd>F</kbd>Rèn phép
+        </button>
+        <button id="cast">
+          <span id="icon" aria-hidden="true"></span
+          ><span><b id="spell"></b><span id="cost"></span></span>
+        </button>
+      </div>
+      <div id="stick"><i></i></div>
+    </div>
+    <dialog id="book">
+      <button id="close" aria-label="Đóng">×</button><small>SÁCH PHÉP</small>
+      <h2>Lò nguyên tố</h2>
+      <div id="recipe"></div>
+      <p id="bag"></p>
+      <p id="preview"></p>
+      <button class="gold" id="make">Rèn và trang bị</button>
+      <h3>Phép đã học</h3>
+      <div id="known"></div>
+    </dialog>
+    <dialog id="lobby">
+      <h2>Vào phòng</h2>
+      <input
+        id="room"
+        placeholder="Mã phòng"
+        aria-label="Mã phòng"
+        maxlength="40"
+      /><button id="connect" class="gold">Kết nối</button
+      ><button id="back">Quay lại</button>
+    </dialog>
+    <script type="module" src="/src/main.ts"></script>
+  </body>
+</html>

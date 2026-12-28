@@ -1,0 +1,13 @@
+{
+  "name": "@elemental-forge/server",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "scripts": { "dev": "npm run build && npm run start", "build": "tsc -p tsconfig.json", "typecheck": "tsc -p tsconfig.json --noEmit", "start": "node dist/index.js" },
+  "dependencies": {
+    "@elemental-forge/shared": "0.1.0",
+    "@colyseus/core": "^0.18.10",
+    "@colyseus/ws-transport": "^0.18.5",
+    "@colyseus/schema": "^5.0.8"
+  }
+}
